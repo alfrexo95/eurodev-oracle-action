@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 MIN_USD_AMOUNT    = 25.00
 ETH_ADDRESS       = os.environ.get("CRYPTO_ADDRESS_ETH", "0xA5E6eB31868A85127B1ED82b8C760193356206ED")
 BTC_ADDRESS       = os.environ.get("CRYPTO_ADDRESS_BTC", "bc1qt3rukpe7qp737zj5j5xpxxmcqv90cfefhg5e00")
-ETHERSCAN_API_KEY = os.environ.get("ETHERSCAN_API_KEY", "SSNXPNG7VZ53A2ZZYG4K73G2PPFUM8G96D")
+ETHERSCAN_API_KEY = os.environ.get("ETHERSCAN_API_KEY", "").strip()
 GITHUB_TOKEN      = os.environ.get("GITHUB_TOKEN", "")
 PAT_TOKEN         = os.environ.get("PAT_TOKEN", GITHUB_TOKEN)
 REPO              = os.environ.get("GITHUB_REPOSITORY", "")
@@ -20,19 +20,26 @@ pat_headers = {"Authorization": f"token {PAT_TOKEN}", "Accept": "application/vnd
 
 # ================= FUNCIONES DE PRECIO =================
 def get_eth_price():
+    if not ETHERSCAN_API_KEY:
+        return None
     try:
-        r = requests.get("https://api.etherscan.io/api", params={
+        response = requests.get("https://api.etherscan.io/api", params={
             "module": "stats", "action": "ethprice", "apikey": ETHERSCAN_API_KEY
-        }, timeout=10).json()
-        return float(r["result"]["ethusd"])
-    except Exception: return 3000.0
-
+        }, timeout=10)
+        response.raise_for_status()
+        data = response.json()
+        if data.get("status") != "1":
+            return None
+        return float(data["result"]["ethusd"])
+    except Exception:
+        return None
 def get_btc_price():
     try:
-        r = requests.get("https://pricing.bitcoin.block.xyz/current-price", timeout=10).json()
-        return float(r["amount"])
-    except Exception: return 85000.0
-
+        response = requests.get("https://pricing.bitcoin.block.xyz/current-price", timeout=10)
+        response.raise_for_status()
+        return float(response.json()["amount"])
+    except Exception:
+        return None
 # ================= LÓGICA DEL BOT =================
 def post(text, issue_num=ISSUE_NUMBER):
     if not issue_num: return
@@ -41,6 +48,8 @@ def post(text, issue_num=ISSUE_NUMBER):
 
 def verify_eth_tx(tx_hash):
     eth_price = get_eth_price()
+    if eth_price is None:
+        return False, "ETH price unavailable; payment verification safely aborted."
     try:
         r = requests.get("https://api.etherscan.io/api", params={
             "module": "proxy", "action": "eth_getTransactionByHash",
@@ -60,6 +69,8 @@ def verify_eth_tx(tx_hash):
 
 def verify_btc_tx(tx_hash):
     btc_price = get_btc_price()
+    if btc_price is None:
+        return False, "BTC price unavailable; payment verification safely aborted."
     try:
         r = requests.get(f"https://blockstream.info/api/tx/{tx_hash}", timeout=20)
         if r.status_code != 200: return False, "BTC TX not found / BTC TX nicht gefunden."
@@ -132,7 +143,7 @@ def hunt_leads():
             user = item["user"]["login"]
             if user == "alfrexo95": continue
             u_resp = requests.get(f"https://api.github.com/users/{user}", headers=pat_headers, timeout=10)
-            loc = u_resp.json().get("location", "")
+            loc = (u_resp.json().get("location") or "").strip()
             eu = ["Germany", "France", "UK", "Spain", "Italy", "Netherlands", "Poland", "Sweden", "Belgium", "Austria", "Switzerland", "Ireland"]
             
             if any(c.lower() in loc.lower() for c in eu) or "europe" in loc.lower():
