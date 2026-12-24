@@ -18,6 +18,16 @@ EVENT_NAME        = os.environ.get("EVENT_NAME", "")
 headers = {"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
 pat_headers = {"Authorization": f"token {PAT_TOKEN}", "Accept": "application/vnd.github.v3+json"}
 
+EU_COUNTRIES = ["Germany", "France", "UK", "Spain", "Italy", "Netherlands", "Poland", "Sweden", "Belgium", "Austria", "Switzerland", "Ireland"]
+
+def is_eu_location(location, countries=None):
+    """Return whether a GitHub profile location identifies Europe; tolerate missing values."""
+    normalized = (location or "").strip().casefold()
+    if not normalized:
+        return False
+    country_names = countries if countries is not None else EU_COUNTRIES
+    return any(country.casefold() in normalized for country in country_names) or "europe" in normalized
+
 # ================= FUNCIONES DE PRECIO =================
 def get_eth_price():
     if not ETHERSCAN_API_KEY:
@@ -143,10 +153,8 @@ def hunt_leads():
             user = item["user"]["login"]
             if user == "alfrexo95": continue
             u_resp = requests.get(f"https://api.github.com/users/{user}", headers=pat_headers, timeout=10)
-            loc = (u_resp.json().get("location") or "").strip()
-            eu = ["Germany", "France", "UK", "Spain", "Italy", "Netherlands", "Poland", "Sweden", "Belgium", "Austria", "Switzerland", "Ireland"]
-            
-            if any(c.lower() in loc.lower() for c in eu) or "europe" in loc.lower():
+            loc = u_resp.json().get("location")
+            if is_eu_location(loc):
                 report += f"## 👤 @{user} ({loc})\n"
                 report += f"- **Issue / Problem:** [{item['title']}]({item['html_url']})\n"
                 report += (f"- **Suggested Comment / Vorgeschlagener Kommentar:**\n"
